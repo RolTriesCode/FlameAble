@@ -1,0 +1,402 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Fire IoT Dashboard (PWA)</title>
+  <meta name="theme-color" content="#0f172a" />
+  <link rel="manifest" href="manifest.json" />
+  <style>
+    :root {
+      --bg: #0b1220;
+      --card: #0f172a;
+      --muted: #94a3b8;
+      --accent: #ff7a59;
+      --ok: #10b981;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+      --glass: rgba(255,255,255,0.03);
+      --text: #e6eef8;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+    }
+
+    body.light {
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --muted: #64748b;
+      --accent: #ff7a59;
+      --ok: #16a34a;
+      --warn: #eab308;
+      --danger: #dc2626;
+      --glass: rgba(0,0,0,0.04);
+      --text: #1e293b;
+      background: linear-gradient(180deg,#f1f5f9 0%, #e2e8f0 100%);
+      color: var(--text);
+    }
+
+    html, body {
+      height: 100%;
+      margin: 0;
+      background: linear-gradient(180deg,#051025 0%, #071427 100%);
+      color: var(--text);
+      transition: background 0.4s, color 0.4s;
+    }
+
+    .app { max-width: 1100px; margin: 28px auto; padding: 20px; }
+    header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }
+    h1 { font-size: 20px; margin: 0; }
+    .subtitle { color: var(--muted); font-size: 13px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill,minmax(240px,1fr)); gap: 14px; }
+    .card {
+      background: var(--card);
+      border-radius: 12px;
+      padding: 14px;
+      box-shadow: 0 6px 18px rgba(2,6,23,0.3);
+      position: relative;
+      transition: background 0.4s, box-shadow 0.4s;
+    }
+
+    .device-title { display: flex; align-items: center; gap: 8px; }
+    .dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; border: 2px solid rgba(255,255,255,0.06); position: absolute; right: 12px; top: 12px; }
+    .dot.safe { background: var(--ok); }
+    .dot.alert { background: var(--warn); }
+    .dot.critical { background: var(--danger); }
+    .metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+    .metric { background: var(--glass); padding: 8px; border-radius: 8px; font-size: 13px; }
+    .metric h3 { margin: 0; font-size: 12px; color: var(--muted); }
+    .metric p { margin: 6px 0 0; font-weight: 600; }
+    .controls { display: flex; gap: 8px; margin-top: 12px; }
+    button {
+      background: linear-gradient(180deg,rgba(255,255,255,0.04),rgba(255,255,255,0.02));
+      border: 1px solid rgba(255,255,255,0.04);
+      padding: 8px 10px;
+      border-radius: 8px;
+      color: inherit;
+      cursor: pointer;
+      transition: background 0.3s, transform 0.2s;
+    }
+    button:hover { transform: translateY(-1px); }
+    .btn-danger { background: var(--danger); color: #fff; border: none; }
+    .btn-accent { background: var(--accent); color: #071427; border: none; }
+    .sidebar {
+      margin-top: 18px;
+      padding: 12px;
+      background: linear-gradient(180deg, rgba(255,255,255,0.02), transparent);
+      border-radius: 10px;
+    }
+    .empty { color: var(--muted); padding: 18px; text-align: center; border-radius: 8px; }
+    footer { margin-top: 18px; color: var(--muted); font-size: 13px; }
+    .footer { width: 100vw; text-align: center; position: relative; left: 50%; transform: translateX(-50%); }
+
+    /* Toggle Switch */
+    .theme-toggle {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--glass);
+      border-radius: 20px;
+      width: 46px;
+      height: 26px;
+      position: relative;
+      cursor: pointer;
+      transition: background 0.4s;
+      margin-left: 10px;
+    }
+    .toggle-thumb {
+      position: absolute;
+      width: 20px;
+      height: 20px;
+      background: var(--accent);
+      border-radius: 50%;
+      transition: transform 0.3s ease;
+      left: 3px;
+    }
+    body.light .toggle-thumb {
+      transform: translateX(20px);
+      background: var(--accent);
+    }
+    .toggle-icon {
+      position: absolute;
+      font-size: 12px;
+      color: var(--muted);
+      pointer-events: none;
+    }
+    .sun { right: 6px; top: 6px; }
+    .moon { left: 6px; top: 6px; }
+  </style>
+</head>
+
+<body>
+  <div class="app">
+    <header>
+      <div>
+        <h1>FlameAble IoT Dashboard</h1>
+        <div class="subtitle">Realtime monitoring</div>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px">
+        <button id="btn-refresh">Refresh</button>
+        <button id="btn-request-perms">Enable Notifications</button>
+        <div id="themeToggle" class="theme-toggle">
+          <div class="toggle-thumb"></div>
+          <span class="toggle-icon sun">☀️</span>
+          <span class="toggle-icon moon">🌙</span>
+        </div>
+      </div>
+    </header>
+
+    <main>
+      <section>
+        <div class="grid" id="devicesGrid"></div>
+        <div id="empty" class="empty" style="display:none">
+          No devices found. Add devices under <code>/devices</code> in your Realtime Database.
+        </div>
+      </section>
+
+      <section class="sidebar">
+        <strong>Quick actions</strong>
+        <div style="margin-top:10px">
+          <button id="btn-stop-all">Stop All Pumps</button>
+          <button id="btn-clear-alerts">Clear Alerts</button>
+        </div>
+        <footer class="footer">
+          <div style="margin-top:12px"><code>FlameAble</code></div>
+        </footer>
+      </section>
+    </main>
+  </div>
+
+  <!-- Modal / Panel for device details -->
+  <div id="modal" class="modal">
+    <div class="panel">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+        <h2 id="panelTitle">Device</h2>
+        <div><button id="closeModal">Close</button></div>
+      </div>
+      <div class="row">
+        <div class="left">
+          <div style="display:flex;gap:12px;align-items:center;margin-bottom:8px">
+            <div id="panelDot" style="width:14px;height:14px;border-radius:50%"></div>
+            <div>
+              <div id="panelStatus" class="small">Status</div>
+              <div id="panelTime" class="small">Last update</div>
+            </div>
+          </div>
+
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px">
+            <div class="metric"><h3>Temperature</h3><p id="panelTemp">—</p></div>
+            <div class="metric"><h3>MQ2 (raw)</h3><p id="panelMQ2">—</p></div>
+            <div class="metric"><h3>Flame</h3><p id="panelFlame">—</p></div>
+          </div>
+
+          <div style="margin-top:12px">
+            <strong>Recent Alerts</strong>
+            <div id="alertsList" style="margin-top:8px;max-height:160px;overflow:auto"></div>
+          </div>
+        </div>
+        <div class="right">
+          <strong>Controls</strong>
+          <div style="margin-top:10px;display:flex;flex-direction:column;gap:8px">
+            <button id="btn-pump-on" class="btn-accent">Pump ON</button>
+            <button id="btn-pump-off">Pump OFF</button>
+            <button id="btn-reset-alarm" class="btn-danger">Reset Alarm</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    // ---- FIREBASE CONFIG ----
+const firebaseConfig = {
+  apiKey: "AIzaSyCSvOWLgaCkQcP5wakfDQarbSk6b-KHJ2M",
+  authDomain: "flameable-iot-2.firebaseapp.com",
+  databaseURL: "https://flameable-iot-2-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "flameable-iot-2",
+  storageBucket: "flameable-iot-2.firebasestorage.app",
+  messagingSenderId: "294813290169",
+  appId: "1:294813290169:web:c66e2e62de89d2b37ed568",
+  measurementId: "G-3J8DXG20Y9"
+};
+
+    import { initializeApp } from 'https://www.gstatic.com/firebasejs/9.22.0/firebase-app.js';
+    import { getDatabase, ref, onValue, update, set, push, onChildAdded, get } from 'https://www.gstatic.com/firebasejs/9.22.0/firebase-database.js';
+
+    const app = initializeApp(firebaseConfig);
+    const db = getDatabase(app);
+    
+
+        // Theme toggle logic
+    const themeToggle = document.getElementById('themeToggle');
+    const savedTheme = localStorage.getItem('theme');
+    if (savedTheme === 'light') document.body.classList.add('light');
+
+    themeToggle.addEventListener('click', () => {
+      document.body.classList.toggle('light');
+      const isLight = document.body.classList.contains('light');
+      localStorage.setItem('theme', isLight ? 'light' : 'dark');
+    });
+
+    
+    // UI refs
+    const devicesGrid = document.getElementById('devicesGrid');
+    const empty = document.getElementById('empty');
+    const modal = document.getElementById('modal');
+    const panelTitle = document.getElementById('panelTitle');
+    const panelDot = document.getElementById('panelDot');
+    const panelStatus = document.getElementById('panelStatus');
+    const panelTime = document.getElementById('panelTime');
+    const panelTemp = document.getElementById('panelTemp');
+    const panelMQ2 = document.getElementById('panelMQ2');
+    const panelFlame = document.getElementById('panelFlame');
+    const alertsList = document.getElementById('alertsList');
+    let currentDeviceId = null;
+
+    // Buttons
+    document.getElementById('btn-refresh').addEventListener('click', manualRefresh);
+    document.getElementById('btn-request-perms').addEventListener('click', requestNotificationPermission);
+    document.getElementById('btn-stop-all').addEventListener('click', stopAllPumps);
+    document.getElementById('btn-clear-alerts').addEventListener('click', clearAlertsAll);
+    document.getElementById('closeModal').addEventListener('click', ()=> modal.classList.remove('show'));
+    document.getElementById('btn-pump-on').addEventListener('click', ()=> sendManualPump(currentDeviceId, true));
+    document.getElementById('btn-pump-off').addEventListener('click', ()=> sendManualPump(currentDeviceId, false));
+    document.getElementById('btn-reset-alarm').addEventListener('click', ()=> resetAlarms(currentDeviceId));
+
+    // Listen to /devices
+    const devicesRef = ref(db, 'devices/');
+    onValue(devicesRef, (snap)=>{ renderDevices(snap.val()); });
+
+    // Listen to /alerts for notifications
+    const alertsRef = ref(db, 'alerts/');
+    onValue(alertsRef, snap => {
+      const data = snap.val() || {};
+      Object.entries(data).forEach(([deviceId, alerts]) => {
+        const timestamps = Object.keys(alerts || {}).sort().reverse();
+        if(timestamps.length > 0){
+          const newest = alerts[timestamps[0]];
+          showBrowserNotification(`${deviceId} — ${newest.level.toUpperCase()}`, `Temp: ${newest.temp} MQ2: ${newest.mq2} Flame: ${newest.flame}`);
+        }
+      });
+    });
+
+    function renderDevices(devices){
+      devicesGrid.innerHTML = '';
+      if(!devices){ empty.style.display='block'; return; } else { empty.style.display='none'; }
+      Object.entries(devices).forEach(([id, node])=>{
+        const status = node.status || {};
+        const alertLevel = status.alert_level || 'safe';
+        const card = document.createElement('div'); card.className='card';
+        const dot = document.createElement('div'); dot.className = 'dot ' + (alertLevel==='safe'? 'safe' : (alertLevel==='alert' ? 'alert' : 'critical'));
+        card.appendChild(dot);
+        const title = document.createElement('div'); title.className='device-title';
+        title.innerHTML = `<strong>${node.meta?.label || id}</strong><div style="font-size:12px;color:var(--muted);margin-left:6px">${node.meta?.location || ''}</div>`;
+        card.appendChild(title);
+
+        const metrics = document.createElement('div'); metrics.className='metrics';
+        const t = makeMetric('Temperature', (status.temperature===undefined? '—' : `${Number(status.temperature).toFixed(1)} °C`));
+        const m = makeMetric('MQ2 (raw)', status.mq2_raw===undefined? '—' : status.mq2_raw);
+        const f = makeMetric('Flame', status.flame_raw? 'Yes' : 'No');
+        metrics.appendChild(t); metrics.appendChild(m); metrics.appendChild(f);
+        card.appendChild(metrics);
+
+        const controls = document.createElement('div'); controls.className='controls';
+        const viewBtn = document.createElement('button'); viewBtn.textContent='View';
+        viewBtn.addEventListener('click', ()=> openPanel(id, node));
+        controls.appendChild(viewBtn);
+        const pumpBtn = document.createElement('button'); pumpBtn.textContent = status.pump === 'on'? 'Pump ON' : 'Pump OFF';
+        pumpBtn.addEventListener('click', ()=> togglePump(id, !(status.pump==='on')));
+        controls.appendChild(pumpBtn);
+        card.appendChild(controls);
+
+        devicesGrid.appendChild(card);
+      });
+    }
+
+    function makeMetric(title, value){
+      const el = document.createElement('div'); el.className='metric';
+      el.innerHTML = `<h3>${title}</h3><p>${value}</p>`;
+      return el;
+    }
+
+    function openPanel(id, node){
+      currentDeviceId = id;
+      panelTitle.textContent = node.meta?.label || id;
+      const s = node.status || {};
+      const level = s.alert_level || 'safe';
+      panelDot.style.background = level==='safe'? 'var(--ok)' : (level==='alert'? 'var(--warn)' : 'var(--danger)');
+      panelStatus.textContent = `Status: ${level}`;
+      if (s.last_update) panelTime.textContent = `Last: ${new Date(s.last_update*1000).toLocaleString()}`;
+      panelTemp.textContent = s.temperature===undefined? '—' : `${Number(s.temperature).toFixed(1)} °C`;
+      panelMQ2.textContent = s.mq2_raw===undefined? '—' : s.mq2_raw;
+      panelFlame.textContent = s.flame_raw? 'Yes' : 'No';
+      loadDeviceAlerts(id);
+      modal.classList.add('show');
+    }
+
+    async function loadDeviceAlerts(deviceId){
+      alertsList.innerHTML = '';
+      const alertsNodeRef = ref(db, `alerts/${deviceId}`);
+      return new Promise((resolve)=>{
+        onValue(alertsNodeRef, (snap)=>{
+          const a = snap.val() || {};
+          const keys = Object.keys(a).sort().reverse();
+          if(keys.length===0){ alertsList.innerHTML = '<div class="small">No recent alerts</div>'; resolve(); return; }
+          keys.slice(0,20).forEach(k=>{
+            const item = a[k];
+            const div = document.createElement('div'); div.style.padding='8px'; div.style.borderBottom='1px dashed rgba(255,255,255,0.03)';
+            div.innerHTML = `<div style="font-weight:600">${item.level.toUpperCase()}</div><div class="small">Temp: ${item.temp}  MQ2:${item.mq2}  Flame:${item.flame}  — ${new Date((item.time||0)*1000).toLocaleString()}</div>`;
+            alertsList.appendChild(div);
+          });
+          resolve();
+        }, { onlyOnce:true });
+      });
+    }
+
+    async function sendManualPump(deviceId, on){
+      if(!deviceId) return alert('Open a device first');
+      const cmdRef = ref(db, `devices/${deviceId}/commands`);
+      await update(cmdRef, { manual_pump: on });
+    }
+    async function togglePump(deviceId, on){ await sendManualPump(deviceId, on); }
+    async function resetAlarms(deviceId){ if(!deviceId) return; const cmdRef = ref(db, `devices/${deviceId}/commands`); await update(cmdRef, { reset_alarms: true }); setTimeout(()=> update(cmdRef, { reset_alarms: false }), 1200); }
+
+    async function stopAllPumps(){
+      const snap = await get(ref(db, 'devices/'));
+      const devices = snap.val() || {};
+      for(const id of Object.keys(devices)){
+        await update(ref(db, `devices/${id}/commands`), { manual_pump: false });
+      }
+      alert('Stop commands sent to all devices');
+    }
+
+    async function clearAlertsAll(){
+      if(!confirm('Clear all alerts in DB?')) return;
+      await set(ref(db, 'alerts'), null);
+      alert('Alerts cleared');
+    }
+
+    async function requestNotificationPermission(){
+      if(!('Notification' in window)) return alert('Notifications not supported in this browser');
+      const p = await Notification.requestPermission();
+      if(p==='granted') alert('Notifications enabled — you will see browser notifications for new alerts');
+    }
+
+    function showBrowserNotification(title, body){
+      if(Notification.permission==='granted'){
+        const n = new Notification(title, { body });
+        n.onclick = ()=> window.focus();
+      }
+    }
+
+    function manualRefresh(){ devicesGrid.style.opacity=0.6; setTimeout(()=> devicesGrid.style.opacity=1,300); }
+
+    if('serviceWorker' in navigator){ navigator.serviceWorker.register('sw.js').catch(err=> console.warn('SW registration failed', err)); }
+  </script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('sw.js')
+        .then(() => console.log('Service Worker registered'))
+        .catch(err => console.warn('SW registration failed', err));
+    }
+  </script>
+</body>
+</html>
